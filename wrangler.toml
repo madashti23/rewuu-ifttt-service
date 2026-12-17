@@ -1,0 +1,22 @@
+# Cloudflare Worker configuration for the Rewuu Feedback Forms IFTTT service.
+# Deploy on the Workers Free plan: one KV namespace, no paid features, zero dependencies.
+
+name = "rewuu-ifttt-service"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+REWUU_SITE_URL = "https://rewuu.com"
+REWUU_PRIVACY_URL = "https://rewuu.com/privacy"
+IFTTT_CLIENT_ID = "rewuu-feedback-forms"
+
+# KV namespace for OAuth codes, access/refresh tokens, timeline events and share records.
+[[kv_namespaces]]
+binding = "IFTTT_KV"
+id = "29f3b17f2dec48cf9932e958999c39b2"
+
+# Secrets — set with `npx wrangler secret put <NAME>` and never commit them:
+#   IFTTT_SERVICE_KEY    Service key from the IFTTT Platform dashboard (Details -> Service Key)
+#   IFTTT_CLIENT_SECRET  OAuth2 client secret shown in the IFTTT Service Authentication settings
+#   REWUU_INGEST_KEY     optional key for POST /api/feedback
