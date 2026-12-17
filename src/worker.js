@@ -37,7 +37,7 @@ export const TRIGGER_SLUG = 'new_feedback_response';
 export const ACTION_SLUG = 'share_feedback_form_link';
 
 const BASE_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'";
+  "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self' https://ifttt.com";
 const PAGE_CSP = `${BASE_CSP}; frame-ancestors 'none'`;
 
 function json(data, { status = 200 } = {}) {
