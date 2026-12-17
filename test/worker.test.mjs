@@ -126,6 +126,7 @@ test('trigger returns a descending timeline of at least three items and honours 
     assert.ok(payload.data[i - 1].meta.timestamp >= payload.data[i].meta.timestamp);
   }
   for (const item of payload.data) {
+    assert.equal(typeof item.created_at, 'string');
     assert.equal(typeof item.feedback_response, 'string');
     assert.equal(typeof item.form_name, 'string');
     assert.equal(typeof item.submitted_time, 'string');
@@ -138,6 +139,14 @@ test('trigger returns a descending timeline of at least three items and honours 
   }, env);
   const limitedPayload = await limited.json();
   assert.equal(limitedPayload.data.length, 2);
+
+  const zero = await call('/ifttt/v1/triggers/new_feedback_response', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TEST_ACCESS_TOKEN}` },
+    body: { ...requestBody, limit: 0 },
+  }, env);
+  const zeroPayload = await zero.json();
+  assert.equal(zeroPayload.data.length, 0);
 });
 
 test('unknown trigger returns 404', async () => {
@@ -159,8 +168,10 @@ test('action shares a form link and validates fields', async () => {
   }, env);
   assert.equal(ok.status, 200);
   const payload = await ok.json();
-  assert.equal(payload.data[0].shared_link, 'https://rewuu.com');
-  assert.equal(payload.data[0].recipient_email, 'customer@example.com');
+  assert.equal(payload.data.length, 1);
+  assert.ok(payload.data[0].id);
+  assert.equal(payload.data[0].url, 'https://rewuu.com');
+  assert.deepEqual(Object.keys(payload.data[0]).sort(), ['id', 'url']);
 
   const bad = await call('/ifttt/v1/actions/share_feedback_form_link', {
     method: 'POST',
@@ -186,7 +197,7 @@ test('action field validation endpoint', async () => {
 
 test('OAuth authorize shows an IFTTT consent page, then redirects with code and state', async () => {
   const env = envFor();
-  const authorizeUrl = `/oauth/authorize?client_id=${CLIENT_ID}&response_type=code&scope=ifttt&state=state-123&redirect_uri=${encodeURIComponent('https://ifttt.com/channels/rewuu_feedback_forms/authorize')}`;
+  const authorizeUrl = `/oauth/authorize?client_id=${CLIENT_ID}&response_type=code&scope=ifttt&state=state-123&redirect_uri=${encodeURIComponent('https://ifttt.com/channels/rewuu/authorize')}`;
 
   const consent = await call(authorizeUrl, {}, env);
   assert.equal(consent.status, 200);
@@ -242,7 +253,7 @@ test('OAuth authorize shows an IFTTT consent page, then redirects with code and 
 
 test('OAuth refresh keeps the previous refresh token valid', async () => {
   const env = envFor();
-  const authorizeUrl = `/oauth/authorize?client_id=${CLIENT_ID}&response_type=code&scope=ifttt&state=s&redirect_uri=${encodeURIComponent('https://ifttt.com/channels/rewuu_feedback_forms/authorize')}&confirm=1`;
+  const authorizeUrl = `/oauth/authorize?client_id=${CLIENT_ID}&response_type=code&scope=ifttt&state=s&redirect_uri=${encodeURIComponent('https://ifttt.com/channels/rewuu/authorize')}&confirm=1`;
   const confirm = await call(authorizeUrl, {}, env);
   const code = new URL(confirm.headers.get('location')).searchParams.get('code');
 

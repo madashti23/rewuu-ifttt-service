@@ -4,7 +4,7 @@
 
 1. Sign in or create a free IFTTT account at <https://ifttt.ai> with madashti23@gmail.com.
 2. Open the IFTTT Platform developer dashboard: <https://ifttt.ai/mkt>.
-3. Create a new service named **Rewuu Feedback Forms** (slug `rewuu_feedback_forms`).
+3. Create a new service named **Rewuu Feedback Forms** (slug `rewuu`).
 
 ## 2. Service details
 
@@ -42,7 +42,7 @@ npx wrangler secret put REWUU_INGEST_KEY
 - **OAuth2 Authorization URL:** `https://rewuu-ifttt-service.madashti23.workers.dev/oauth/authorize`
 - **OAuth2 Token URL:** `https://rewuu-ifttt-service.madashti23.workers.dev/oauth/token`
 - **User information endpoint:** `https://rewuu-ifttt-service.madashti23.workers.dev/ifttt/v1/user/info`
-- **Redirect URI (IFTTT channel authorize URL):** `https://ifttt.com/channels/rewuu_feedback_forms/authorize`
+- **Redirect URI (IFTTT channel authorize URL):** `https://ifttt.com/channels/rewuu/authorize`
 - **Refresh tokens:** enabled (non-expiring)
 
 ## 5. Trigger and action definitions

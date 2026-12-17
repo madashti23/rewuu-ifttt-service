@@ -21,7 +21,7 @@
 export const SERVICE_NAME = 'rewuu-ifttt-service';
 export const SERVICE_VERSION = '1.0.0';
 export const APP_NAME = 'Rewuu Feedback Forms';
-export const SERVICE_SLUG = 'rewuu_feedback_forms';
+export const SERVICE_SLUG = 'rewuu';
 export const REALTIME_API_URL = 'https://realtime.ifttt.com/v1/notifications';
 
 export const REWUU_SITE_URL = 'https://rewuu.com';
@@ -186,6 +186,7 @@ export function sampleEvents(userId) {
   ];
   return rows.map((row, index) => ({
     meta: { id: `${userId}-sample-${index + 1}`, timestamp: now - row.offset },
+    created_at: new Date((now - row.offset) * 1000).toISOString(),
     feedback_response: row.text,
     form_name: row.form,
     submitted_time: new Date((now - row.offset) * 1000).toISOString(),
@@ -279,8 +280,9 @@ async function loadEvents(env, userId) {
 }
 
 function normalizeLimit(value) {
+  if (value === undefined || value === null || value === '') return 50;
   const n = Number.parseInt(value, 10);
-  if (!Number.isFinite(n) || n < 1) return 50;
+  if (!Number.isFinite(n) || n < 0) return 50;
   return Math.min(n, 50);
 }
 
@@ -338,9 +340,8 @@ async function handleAction(request, env, slug) {
   return json({
     data: [
       {
-        shared_link: formLink,
-        recipient_email: recipientEmail,
-        shared_at: new Date().toISOString(),
+        id: `share-${randomHex(8)}`,
+        url: formLink,
       },
     ],
   });
@@ -524,6 +525,7 @@ export function createWorker({ fetchImpl = fetch } = {}) {
         const events = (await loadEvents(env, userId)).filter((e) => !String(e?.meta?.id || '').includes('-sample-'));
         const event = {
           meta: { id: `fb-${randomHex(8)}`, timestamp: Math.floor(Date.now() / 1000) },
+          created_at: new Date().toISOString(),
           feedback_response: String(body.feedback_response || '').slice(0, 4000),
           form_name: String(body.form_name || 'Customer feedback').slice(0, 200),
           submitted_time: new Date().toISOString(),
