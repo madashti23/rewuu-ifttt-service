@@ -72,7 +72,7 @@ The trigger endpoint returns at least three timeline items (a unique `meta.id` a
 
 ## 7. Applets and submission
 
-1. Create and publish at least 12 Applets using the service (see `LISTING.md` for ideas).
+1. Create and publish at least 12 Applets using the service (the 12 draft definitions are in `APPLETS.md`; ideas are in `LISTING.md`).
 2. Open the service dashboard **Publish** tab and submit the service for review.
 3. After approval, fill out the prelaunch marketing form IFTTT emails and choose the publication date.
 

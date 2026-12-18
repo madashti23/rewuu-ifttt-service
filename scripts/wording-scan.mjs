@@ -104,7 +104,7 @@ async function* walk(directory) {
 /** The public-copy files under a project root: README, listing, package, config, src. */
 export async function publicCopyFiles(root = ROOT) {
   const files = [];
-  for (const name of ['README.md', 'SETUP.md', 'LISTING.md', 'CHANGELOG.md', 'package.json', 'wrangler.toml']) {
+  for (const name of ['README.md', 'SETUP.md', 'LISTING.md', 'APPLETS.md', 'CHANGELOG.md', 'package.json', 'wrangler.toml']) {
     files.push(join(root, name));
   }
   for await (const file of walk(join(root, 'src'))) files.push(file);

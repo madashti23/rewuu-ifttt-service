@@ -7,6 +7,7 @@ Rewuu Feedback Forms is **AI customer feedback software**. This repository is th
 - Privacy: <https://rewuu.com/privacy>
 - Support: madashti23@gmail.com
 - License: MIT
+- Launch Applets: [APPLETS.md](APPLETS.md) — 12 Applet drafts for publication after service approval
 
 ## Triggers and actions
 
