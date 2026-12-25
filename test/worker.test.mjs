@@ -13,6 +13,8 @@ import { scanPublicCopy } from '../scripts/wording-scan.mjs';
 const SERVICE_KEY = 'service-key-value';
 const CLIENT_ID = 'rewuu-feedback-forms';
 const CLIENT_SECRET = 'client-secret-value';
+const DEMO_EMAIL = 'demo@rewuu.example';
+const DEMO_PASSWORD = 'demo-password-value';
 
 function makeKv() {
   const store = new Map();
@@ -37,6 +39,8 @@ function envFor(overrides = {}) {
     IFTTT_SERVICE_KEY: SERVICE_KEY,
     IFTTT_CLIENT_ID: CLIENT_ID,
     IFTTT_CLIENT_SECRET: CLIENT_SECRET,
+    DEMO_EMAIL,
+    DEMO_PASSWORD,
     IFTTT_KV: makeKv(),
     IFTTT_ALLOW_TEST_TOKEN: '1',
     ...overrides,
@@ -195,17 +199,50 @@ test('action field validation endpoint', async () => {
   assert.equal(payload.data.valid, true);
 });
 
-test('OAuth authorize shows an IFTTT consent page, then redirects with code and state', async () => {
+test('OAuth authorize shows a login page, rejects bad credentials, then redirects with code and state', async () => {
   const env = envFor();
-  const authorizeUrl = `/oauth/authorize?client_id=${CLIENT_ID}&response_type=code&scope=ifttt&state=state-123&redirect_uri=${encodeURIComponent('https://ifttt.com/channels/rewuu/authorize')}`;
+  const redirectUri = `https://ifttt.com/channels/${SERVICE_SLUG}/authorize`;
+  const authorizeUrl = `/oauth/authorize?client_id=${CLIENT_ID}&response_type=code&scope=ifttt&state=state-123&redirect_uri=${encodeURIComponent(redirectUri)}`;
 
-  const consent = await call(authorizeUrl, {}, env);
-  assert.equal(consent.status, 200);
-  const html = await consent.text();
+  const login = await call(authorizeUrl, {}, env);
+  assert.equal(login.status, 200);
+  const html = await login.text();
+  assert.match(html, /Rewuu Feedback Forms/);
   assert.match(html, /IFTTT/);
-  assert.match(html, /Authorize IFTTT/);
+  assert.match(html, /type="email"/);
+  assert.match(html, /type="password"/);
+  assert.match(html, /Sign in/);
 
-  const confirm = await call(`${authorizeUrl}&confirm=1`, {}, env);
+  const invalid = await call('/oauth/authorize', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: CLIENT_ID,
+      redirect_uri: redirectUri,
+      state: 'state-123',
+      scope: 'ifttt',
+      response_type: 'code',
+      email: DEMO_EMAIL,
+      password: 'wrong-password',
+    }).toString(),
+  }, env);
+  assert.equal(invalid.status, 401);
+  const invalidHtml = await invalid.text();
+  assert.match(invalidHtml, /Invalid email or password/);
+
+  const confirm = await call('/oauth/authorize', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: CLIENT_ID,
+      redirect_uri: redirectUri,
+      state: 'state-123',
+      scope: 'ifttt',
+      response_type: 'code',
+      email: DEMO_EMAIL,
+      password: DEMO_PASSWORD,
+    }).toString(),
+  }, env);
   assert.equal(confirm.status, 302);
   const location = new URL(confirm.headers.get('location'));
   assert.equal(location.origin + location.pathname, `https://ifttt.com/channels/${SERVICE_SLUG}/authorize`);
@@ -253,8 +290,20 @@ test('OAuth authorize shows an IFTTT consent page, then redirects with code and 
 
 test('OAuth refresh keeps the previous refresh token valid', async () => {
   const env = envFor();
-  const authorizeUrl = `/oauth/authorize?client_id=${CLIENT_ID}&response_type=code&scope=ifttt&state=s&redirect_uri=${encodeURIComponent('https://ifttt.com/channels/rewuu/authorize')}&confirm=1`;
-  const confirm = await call(authorizeUrl, {}, env);
+  const confirm = await call('/oauth/authorize', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: CLIENT_ID,
+      redirect_uri: `https://ifttt.com/channels/${SERVICE_SLUG}/authorize`,
+      state: 's',
+      scope: 'ifttt',
+      response_type: 'code',
+      email: DEMO_EMAIL,
+      password: DEMO_PASSWORD,
+    }).toString(),
+  }, env);
+  assert.equal(confirm.status, 302);
   const code = new URL(confirm.headers.get('location')).searchParams.get('code');
 
   const tokenResponse = await call('/oauth/token', {

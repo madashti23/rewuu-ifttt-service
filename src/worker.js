@@ -12,7 +12,8 @@
  *   POST /ifttt/v1/actions/share_feedback_form_link
  *   POST /ifttt/v1/actions/share_feedback_form_link/fields/:field/options
  *   POST /ifttt/v1/actions/share_feedback_form_link/fields/:field/validate
- *   GET  /oauth/authorize   (OAuth2 authorization + consent page mentioning IFTTT)
+ *   GET  /oauth/authorize   (OAuth2 login + consent page mentioning IFTTT)
+ *   POST /oauth/authorize   (validates email/password and redirects with authorization code)
  *   POST /oauth/token       (authorization_code + refresh_token grants)
  *
  * Plus a small landing page at / and a health check at /health.
@@ -113,45 +114,57 @@ const PAGE_STYLE = `
          background: #fff; color: #16181d; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; }
   .btn.primary { background: #4338ca; border-color: #4338ca; color: #fff; }
   .muted { color: #6b7280; font-size: 14px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 18px; font-weight: 700; font-size: 15px; color: #16181d; }
+  .brand-badge { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: #4338ca; color: #fff; font-weight: 800; font-size: 16px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; color: #1f2937; }
+  .field input { width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #d0d5dd; font-size: 15px; color: #16181d; background: #fff; }
+  .field input:focus { outline: none; border-color: #4338ca; box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.14); }
+  .error { margin: 0 0 16px; padding: 11px 14px; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 14px; }
   a { color: #4338ca; }
   footer { margin-top: 24px; color: #6b7280; font-size: 14px; }
 `;
 
-function consentPage({ clientId, redirectUri, state, scope }) {
+function loginPage({ clientId, redirectUri, state, scope, email = '', error = '' }, status = 200) {
+  const errorBlock = error ? `<div class="error" role="alert">${escapeHtml(error)}</div>` : '';
   return html(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connect Rewuu Feedback Forms to IFTTT</title>
+<title>Sign in — Rewuu Feedback Forms</title>
 <style>${PAGE_STYLE}</style>
 </head>
 <body>
 <main>
   <div class="card">
-    <h1>Connect Rewuu Feedback Forms to IFTTT</h1>
-    <p>IFTTT is requesting access to your Rewuu Feedback Forms account so its Applets can run your service's triggers and actions.</p>
-    <p>By continuing, you authorize IFTTT to:</p>
-    <ul>
-      <li>Start your automations when a new feedback response arrives.</li>
-      <li>Share a feedback form link with a customer when an automation runs.</li>
-    </ul>
-    <form method="get" action="/oauth/authorize">
+    <div class="brand"><span class="brand-badge">R</span> Rewuu Feedback Forms</div>
+    <h1>Sign in to connect IFTTT</h1>
+    <p>Enter your Rewuu Feedback Forms email and password to authorize IFTTT access to your account.</p>
+    ${errorBlock}
+    <form method="post" action="/oauth/authorize">
       <input type="hidden" name="client_id" value="${escapeHtml(clientId)}">
       <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}">
       <input type="hidden" name="state" value="${escapeHtml(state)}">
       <input type="hidden" name="scope" value="${escapeHtml(scope)}">
       <input type="hidden" name="response_type" value="code">
-      <input type="hidden" name="confirm" value="1">
-      <button class="btn primary" type="submit">Authorize IFTTT</button>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" value="${escapeHtml(email)}" autocomplete="username" placeholder="you@example.com" required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+      </div>
+      <button class="btn primary" type="submit">Sign in and authorize IFTTT</button>
       <a class="btn" href="${escapeHtml(redirectUri)}?error=access_denied&state=${encodeURIComponent(state)}">Cancel</a>
     </form>
-    <p class="muted">You can stop sharing access at any time from your Rewuu account.</p>
+    <p class="muted" style="margin-top:16px">By signing in, you allow IFTTT to start automations on new feedback responses and share a feedback form link when an automation runs. You can disconnect at any time.</p>
   </div>
   <footer>Rewuu Feedback Forms — AI customer feedback software · <a href="${REWUU_SITE_URL}">rewuu.com</a></footer>
 </main>
 </body>
-</html>`);
+</html>`, status);
 }
 
 function landingPage() {
@@ -372,22 +385,7 @@ async function handleOptions(request, env) {
   return json({ data: [] });
 }
 
-async function handleAuthorize(request, env, url) {
-  const clientId = url.searchParams.get('client_id') || '';
-  const redirectUri = url.searchParams.get('redirect_uri') || CHANNEL_AUTHORIZE_URL;
-  const state = url.searchParams.get('state') || '';
-  const scope = url.searchParams.get('scope') || 'ifttt';
-  const responseType = url.searchParams.get('response_type') || 'code';
-
-  if (env.IFTTT_CLIENT_ID && clientId && !safeEqual(clientId, env.IFTTT_CLIENT_ID)) {
-    return html('<p>Invalid client_id.</p>', 400);
-  }
-  if (responseType !== 'code') return html('<p>Unsupported response_type.</p>', 400);
-
-  if (url.searchParams.get('confirm') !== '1') {
-    return consentPage({ clientId, redirectUri, state, scope });
-  }
-
+async function issueAuthorizationCode(env, { clientId, redirectUri, state }) {
   const code = randomHex(20);
   const userId = `rewuu-${randomHex(8)}`;
   if (env.IFTTT_KV) {
@@ -401,6 +399,57 @@ async function handleAuthorize(request, env, url) {
   target.searchParams.set('code', code);
   if (state) target.searchParams.set('state', state);
   return redirect(target.toString());
+}
+
+async function handleAuthorizeGet(env, url) {
+  const clientId = url.searchParams.get('client_id') || '';
+  const redirectUri = url.searchParams.get('redirect_uri') || CHANNEL_AUTHORIZE_URL;
+  const state = url.searchParams.get('state') || '';
+  const scope = url.searchParams.get('scope') || 'ifttt';
+  const responseType = url.searchParams.get('response_type') || 'code';
+
+  if (env.IFTTT_CLIENT_ID && clientId && !safeEqual(clientId, env.IFTTT_CLIENT_ID)) {
+    return html('<p>Invalid client_id.</p>', 400);
+  }
+  if (responseType !== 'code') return html('<p>Unsupported response_type.</p>', 400);
+
+  return loginPage({ clientId, redirectUri, state, scope });
+}
+
+async function handleAuthorizePost(request, env, url) {
+  const body = await readTokenBody(request);
+  const clientId = String(body.client_id ?? url.searchParams.get('client_id') ?? '');
+  const redirectUri = String(body.redirect_uri ?? url.searchParams.get('redirect_uri') ?? CHANNEL_AUTHORIZE_URL);
+  const state = String(body.state ?? url.searchParams.get('state') ?? '');
+  const scope = String(body.scope ?? url.searchParams.get('scope') ?? 'ifttt');
+  const responseType = String(body.response_type ?? url.searchParams.get('response_type') ?? 'code');
+  const email = String(body.email ?? '').trim();
+  const password = String(body.password ?? '');
+
+  if (env.IFTTT_CLIENT_ID && clientId && !safeEqual(clientId, env.IFTTT_CLIENT_ID)) {
+    return html('<p>Invalid client_id.</p>', 400);
+  }
+  if (responseType !== 'code') return html('<p>Unsupported response_type.</p>', 400);
+
+  const expectedEmail = String(env.DEMO_EMAIL ?? '').trim().toLowerCase();
+  const expectedPassword = String(env.DEMO_PASSWORD ?? '');
+  if (!expectedEmail || !expectedPassword) {
+    return loginPage(
+      { clientId, redirectUri, state, scope, email, error: 'Sign-in is not configured yet. Please contact support.' },
+      503,
+    );
+  }
+
+  const emailOk = safeEqual(email.toLowerCase(), expectedEmail);
+  const passwordOk = safeEqual(password, expectedPassword);
+  if (!emailOk || !passwordOk) {
+    return loginPage(
+      { clientId, redirectUri, state, scope, email, error: 'Invalid email or password. Please try again.' },
+      401,
+    );
+  }
+
+  return issueAuthorizationCode(env, { clientId, redirectUri, state });
 }
 
 async function readTokenBody(request) {
@@ -507,7 +556,8 @@ export function createWorker({ fetchImpl = fetch } = {}) {
         return jsonError('Not found', 404);
       }
 
-      if (method === 'GET' && path === '/oauth/authorize') return handleAuthorize(request, env, url);
+      if (method === 'GET' && path === '/oauth/authorize') return handleAuthorizeGet(env, url);
+      if (method === 'POST' && path === '/oauth/authorize') return handleAuthorizePost(request, env, url);
       if (method === 'POST' && path === '/oauth/token') return handleToken(request, env);
 
       // Internal helper for Rewuu to add a feedback response to a user's timeline.
